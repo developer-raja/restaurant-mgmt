@@ -56,6 +56,7 @@ export type InventoryItem = {
   unit: string;
   low_threshold: number;
   unit_cost: number; // ₹ per unit you pay
+  pack_size: number; // pcs per tray / packet (1 otherwise)
   created_at: string;
 };
 
@@ -64,6 +65,7 @@ export type RecipeItem = {
   menu_item_id: string;
   inventory_item_id: string;
   qty_per_plate: number;
+  unit: string | null; // recipe unit (g, ml, pcs…); null = same as the stock unit
 };
 
 export type Expense = {

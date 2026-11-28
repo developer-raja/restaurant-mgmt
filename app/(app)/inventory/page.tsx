@@ -5,8 +5,9 @@ import Header from "@/components/Header";
 import { createClient } from "@/lib/supabase/client";
 import { PackagePlus, Pencil, Trash2 } from "lucide-react";
 import { money, type InventoryItem } from "@/lib/types";
+import { UNITS, PACK_UNITS } from "@/lib/units";
 
-const EMPTY = { id: "", name: "", qty: "", unit: "pcs", low_threshold: "", unit_cost: "" };
+const EMPTY = { id: "", name: "", qty: "", unit: "pcs", pack_size: "1", low_threshold: "", unit_cost: "" };
 function today() { return new Date().toISOString().slice(0, 10); }
 
 export default function InventoryPage() {
@@ -37,6 +38,7 @@ export default function InventoryPage() {
       name: form.name.trim(),
       qty: Number(form.qty) || 0,
       unit: form.unit.trim() || "pcs",
+      pack_size: PACK_UNITS.includes(form.unit) ? Math.max(Number(form.pack_size) || 1, 1) : 1,
       low_threshold: Number(form.low_threshold) || 0,
       unit_cost: Number(form.unit_cost) || 0,
     };
@@ -85,7 +87,7 @@ export default function InventoryPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <button onClick={() => setBuy({ item: it, qty: "", unit_price: String(it.unit_cost || ""), bought_on: today() })} className="flex items-center gap-1 rounded-lg bg-green-100 px-2 py-1 text-xs font-medium text-green-700"><PackagePlus size={14} /> Buy</button>
-                  <button onClick={() => { setForm({ id: it.id, name: it.name, qty: String(it.qty), unit: it.unit, low_threshold: String(it.low_threshold), unit_cost: String(it.unit_cost) }); setOpen(true); }} className="text-muted"><Pencil size={18} /></button>
+                  <button onClick={() => { setForm({ id: it.id, name: it.name, qty: String(it.qty), unit: it.unit, pack_size: String(it.pack_size ?? 1), low_threshold: String(it.low_threshold), unit_cost: String(it.unit_cost) }); setOpen(true); }} className="text-muted"><Pencil size={18} /></button>
                   <button onClick={() => del(it.id)} className="text-muted"><Trash2 size={18} /></button>
                 </div>
               </div>
@@ -120,13 +122,22 @@ export default function InventoryPage() {
               </label>
               <label className="block">
                 <span className="text-xs font-medium text-muted">Unit</span>
-                <input value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} placeholder="kg" className="inp mt-1" />
+                <select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className="inp mt-1">
+                  {UNITS.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
+                  {!UNITS.some((u) => u.id === form.unit) && <option value={form.unit}>{form.unit}</option>}
+                </select>
               </label>
               <label className="block">
                 <span className="text-xs font-medium text-muted">Low at</span>
                 <input type="number" inputMode="decimal" value={form.low_threshold} onChange={(e) => setForm({ ...form, low_threshold: e.target.value })} placeholder="2" className="inp mt-1" />
               </label>
             </div>
+            {PACK_UNITS.includes(form.unit) && (
+              <label className="block">
+                <span className="text-xs font-medium text-muted">Pcs in one {form.unit}</span>
+                <input type="number" inputMode="numeric" min="1" required value={form.pack_size} onChange={(e) => setForm({ ...form, pack_size: e.target.value })} placeholder="30" className="inp mt-1" />
+              </label>
+            )}
             <label className="block">
               <span className="text-xs font-medium text-muted">Cost price — ₹ per {form.unit || "unit"} (what you pay)</span>
               <input type="number" inputMode="decimal" value={form.unit_cost} onChange={(e) => setForm({ ...form, unit_cost: e.target.value })} placeholder="200" className="inp mt-1" />

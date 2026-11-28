@@ -5,9 +5,10 @@ import Header from "@/components/Header";
 import { Pencil, Trash2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { money, type MenuItem, type InventoryItem, type RecipeItem } from "@/lib/types";
+import { recipeUnitsFor, unitRatio } from "@/lib/units";
 
 const EMPTY = { id: "", name: "", category: "General", price: "", available: true };
-type Row = { inventory_item_id: string; qty_per_plate: string };
+type Row = { inventory_item_id: string; qty_per_plate: string; unit: string };
 
 export default function MenuPage() {
   const supabase = createClient();
@@ -38,16 +39,22 @@ export default function MenuPage() {
   useEffect(() => { load(); }, []); // eslint-disable-line
 
   // food cost per plate for a given menu id (or live rows in the sheet)
-  const costOfRows = (rs: { inventory_item_id: string; qty_per_plate: string | number }[]) =>
+  const costOfRows = (rs: { inventory_item_id: string; qty_per_plate: string | number; unit?: string | null }[]) =>
     rs.reduce((sum, r) => {
       const inv = stock.find((s) => s.id === r.inventory_item_id);
-      return sum + (inv ? Number(inv.unit_cost) * Number(r.qty_per_plate || 0) : 0);
+      if (!inv) return sum;
+      const ratio = unitRatio(r.unit, inv.unit, inv.pack_size);
+      return sum + Number(inv.unit_cost) * Number(r.qty_per_plate || 0) * ratio;
     }, 0);
   const costOf = (menuId: string) => costOfRows(recipes[menuId] ?? []);
 
   function openEdit(it: MenuItem) {
     setForm({ id: it.id, name: it.name, category: it.category, price: String(it.price), available: it.available });
-    setRows((recipes[it.id] ?? []).map((r) => ({ inventory_item_id: r.inventory_item_id, qty_per_plate: String(r.qty_per_plate) })));
+    setRows((recipes[it.id] ?? []).map((r) => ({
+      inventory_item_id: r.inventory_item_id,
+      qty_per_plate: String(r.qty_per_plate),
+      unit: r.unit ?? unitOf(r.inventory_item_id),
+    })));
     setOpen(true);
   }
   function openNew() { setForm(EMPTY); setRows([]); setOpen(true); }
@@ -71,7 +78,7 @@ export default function MenuPage() {
       await supabase.from("recipe_items").delete().eq("menu_item_id", menuId);
       const clean = rows
         .filter((r) => r.inventory_item_id && Number(r.qty_per_plate) > 0)
-        .map((r) => ({ menu_item_id: menuId, inventory_item_id: r.inventory_item_id, qty_per_plate: Number(r.qty_per_plate) }));
+        .map((r) => ({ menu_item_id: menuId, inventory_item_id: r.inventory_item_id, qty_per_plate: Number(r.qty_per_plate), unit: r.unit || unitOf(r.inventory_item_id) || null }));
       if (clean.length) await supabase.from("recipe_items").insert(clean);
     }
     setOpen(false); setForm(EMPTY); setRows([]); load();
@@ -167,7 +174,7 @@ export default function MenuPage() {
                 {rows.map((r, i) => (
                   <div key={i} className="flex items-center gap-2">
                     <select value={r.inventory_item_id}
-                      onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, inventory_item_id: e.target.value } : x))}
+                      onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, inventory_item_id: e.target.value, unit: unitOf(e.target.value) } : x))}
                       className="inp flex-1 bg-card">
                       <option value="">Pick stock…</option>
                       {stock.map((s) => <option key={s.id} value={s.id}>{s.name} ({money(s.unit_cost)}/{s.unit})</option>)}
@@ -175,13 +182,17 @@ export default function MenuPage() {
                     <input type="number" inputMode="decimal" step="0.01" value={r.qty_per_plate}
                       onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, qty_per_plate: e.target.value } : x))}
                       placeholder="0.2" className="inp w-20 bg-card" />
-                    <span className="w-8 text-xs text-muted">{unitOf(r.inventory_item_id)}</span>
+                    <select value={r.unit} disabled={!r.inventory_item_id}
+                      onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, unit: e.target.value } : x))}
+                      className="inp w-20 bg-card px-2 text-xs">
+                      {(r.inventory_item_id ? recipeUnitsFor(unitOf(r.inventory_item_id)) : []).map((u) => <option key={u} value={u}>{u}</option>)}
+                    </select>
                     <button type="button" onClick={() => setRows(rows.filter((_, j) => j !== i))} className="text-muted"><X size={18} /></button>
                   </div>
                 ))}
               </div>
               {stock.length > 0 && (
-                <button type="button" onClick={() => setRows([...rows, { inventory_item_id: "", qty_per_plate: "" }])}
+                <button type="button" onClick={() => setRows([...rows, { inventory_item_id: "", qty_per_plate: "", unit: "" }])}
                   className="mt-2 rounded-lg border border-line bg-card px-3 py-1.5 text-xs font-medium active:scale-95">
                   + Add ingredient
                 </button>
