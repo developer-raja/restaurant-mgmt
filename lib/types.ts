@@ -11,6 +11,8 @@ export type Order = {
   id: string;
   total: number;
   status: "paid" | "unpaid";
+  stage: "in_progress" | "completed"; // kitchen progress, separate from payment status
+  completed_at: string | null;
   payment_method: "cash" | "upi" | "card";
   note: string | null;
   tendered: number; // cash handed over
